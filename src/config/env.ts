@@ -27,6 +27,14 @@ const getTrustProxyHops = (): number => {
     return value;
 };
 
+const getSmtpPort = (): number => {
+    const value = Number(getOptionalEnv('SMTP_PORT', '465'));
+    if (!Number.isInteger(value) || value <= 0) {
+        throw new Error('FATAL: SMTP_PORT deve ser um inteiro positivo');
+    }
+    return value;
+};
+
 export const ENV = {
     MONGO_HOST: getEnv("MONGO_HOST"),
     MONGO_PORT: getEnv("MONGO_PORT"),
@@ -43,4 +51,10 @@ export const ENV = {
     TRUST_PROXY_HOPS: getTrustProxyHops(),
     CORS_ALLOWED_ORIGINS: getEnv('CORS_ALLOWED_ORIGINS'),
     CORS_ALLOW_NO_ORIGIN: getOptionalEnv('CORS_ALLOW_NO_ORIGIN', 'true'),
+    SMTP_HOST: getOptionalEnv('SMTP_HOST', '').trim(),
+    SMTP_PORT: getSmtpPort(),
+    SMTP_USER: getOptionalEnv('SMTP_USER', '').trim(),
+    SMTP_PASS: getOptionalEnv('SMTP_PASS', ''),
+    SMTP_FROM: getOptionalEnv('SMTP_FROM', '').trim(),
+    FRONTEND_URL: getOptionalEnv('FRONTEND_URL', '').trim().replace(/\/+$/, ''),
 };
