@@ -46,6 +46,7 @@
     "dist",
     "src/tests",
     "frontend",
-    "pass-safer-frontend"
+    "pass-safer-frontend",
+    "desktop"
   ]
 }
