@@ -51,7 +51,7 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
+        <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 min-w-0">
             <Shield className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
             <span className="text-lg font-bold text-foreground truncate">
@@ -92,7 +92,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+      <main className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Seu Cofre</h1>
@@ -108,7 +108,7 @@ export default function Dashboard() {
         </div>
 
         {passwords.length > 0 && (
-          <div className="relative mb-6">
+          <div className="relative mb-6 max-w-xl">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Buscar por serviço, usuário ou nota..."
@@ -140,7 +140,7 @@ export default function Dashboard() {
             <p className="text-muted-foreground">Nenhum resultado para &ldquo;{search}&rdquo;</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {filteredPasswords.map((pw) => (
               <PasswordCard
                 key={pw.id}
