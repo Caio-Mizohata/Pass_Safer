@@ -1,62 +1,33 @@
-import { useState, useCallback, useEffect } from "react";
+import { useMemo, useState } from "react";
+import { Shield, Plus, LogOut, Search, Loader2, RefreshCw } from "lucide-react";
 import { useAuth } from "@/contexts/useAuth";
-import { ApiError, passwordsApi } from "@/lib/api";
+import { usePasswords } from "@/hooks/usePasswords";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Shield, Plus, LogOut, Search, KeyRound, Loader2 } from "lucide-react";
 import PasswordCard from "@/components/PasswordCard";
 import PasswordFormDialog from "@/components/PasswordFormDialog";
-import { useToast } from "@/hooks/use-toast";
-import type { PasswordSummary, CreatePasswordRequest, UpdatePasswordRequest } from "@/types/api";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import type { PasswordSummary } from "@/types/api";
 
 export default function Dashboard() {
-  const { logout, userEmail, userName } = useAuth();
-  const { toast } = useToast();
+  const { logout, userName } = useAuth();
+  const { passwords, loading, refreshing, deletingId, refresh, save, remove, reveal } = usePasswords();
 
-  const [passwords, setPasswords] = useState<PasswordSummary[]>([]);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PasswordSummary | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [loadingPasswords, setLoadingPasswords] = useState(true);
 
-  const loadPasswords = useCallback(
-    async ({ showLoader = true }: { showLoader?: boolean } = {}) => {
-      if (showLoader) {
-        setLoadingPasswords(true);
-      }
-
-      try {
-        const list = await passwordsApi.list();
-        setPasswords(list);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 429) {
-          return;
-        }
-        toast({
-          variant: "destructive",
-          title: "Erro ao carregar credenciais",
-          description: error instanceof Error ? error.message : "Erro inesperado",
-        });
-      } finally {
-        if (showLoader) {
-          setLoadingPasswords(false);
-        }
-      }
-    },
-    [toast]
-  );
-
-  useEffect(() => {
-    void loadPasswords();
-  }, [loadPasswords]);
-
-  const filteredPasswords = passwords.filter(
-    (pw) =>
-      pw.serviceName.toLowerCase().includes(search.toLowerCase()) ||
-      pw.usernameAccount?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredPasswords = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return passwords;
+    return passwords.filter(
+      (pw) =>
+        pw.serviceName.toLowerCase().includes(query) ||
+        pw.usernameAccount?.toLowerCase().includes(query) ||
+        pw.notes?.toLowerCase().includes(query)
+    );
+  }, [passwords, search]);
 
   const handleCreate = () => {
     setEditing(null);
@@ -67,61 +38,6 @@ export default function Dashboard() {
     setEditing(pw);
     setDialogOpen(true);
   };
-
-  const handleSubmit = useCallback(
-    async (data: CreatePasswordRequest | UpdatePasswordRequest, id?: string) => {
-      try {
-        if (id) {
-          await passwordsApi.update(id, data as UpdatePasswordRequest);
-          await loadPasswords({ showLoader: false });
-          toast({ title: "Credencial atualizada!" });
-        } else {
-          await passwordsApi.create(data as CreatePasswordRequest);
-          await loadPasswords({ showLoader: false });
-          toast({ title: "Credencial criada!" });
-        }
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 429) {
-          throw error;
-        }
-        toast({
-          variant: "destructive",
-          title: "Erro",
-          description: error instanceof Error ? error.message : "Erro inesperado",
-        });
-        throw error;
-      }
-    },
-    [loadPasswords, toast]
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      setDeletingId(id);
-      try {
-        await passwordsApi.delete(id);
-        setPasswords((prev) => prev.filter((pw) => pw.id !== id));
-        toast({ title: "Credencial removida!" });
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 429) {
-          return;
-        }
-        toast({
-          variant: "destructive",
-          title: "Erro ao deletar",
-          description: error instanceof Error ? error.message : "Erro inesperado",
-        });
-      } finally {
-        setDeletingId(null);
-      }
-    },
-    [toast]
-  );
-
-  const handleRevealPassword = useCallback(async (id: string) => {
-    const detail = await passwordsApi.getById(id);
-    return detail.password;
-  }, []);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -134,40 +50,58 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Shield className="h-6 w-6 text-emerald-500" />
-            <span className="text-lg font-bold text-foreground">
-              Pass<span className="text-emerald-500">Safer</span>
+      <header className="sticky top-0 z-40 border-b border-border bg-background">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
+            <span className="text-lg font-bold text-foreground truncate">
+              Pass<span className="text-emerald-600 dark:text-emerald-500">Safer</span>
             </span>
           </div>
-          <div className="flex items-center gap-1 sm:gap-3">
-            {(userName || userEmail) && (
-              <span className="hidden text-xs sm:text-sm text-muted-foreground sm:inline">
-                {userName || userEmail}
+
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {userName && (
+              <span className="hidden sm:inline max-w-[220px] truncate text-sm text-muted-foreground">
+                {userName}
               </span>
             )}
-            <Button variant="ghost" size="sm" onClick={handleLogout} disabled={loggingOut} className="text-xs sm:text-sm">
-              <LogOut className="mr-1 sm:mr-1.5 h-4 w-4" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => void refresh()}
+              disabled={loading || refreshing}
+              aria-label="Sincronizar credenciais"
+              title="Sincronizar credenciais"
+            >
+              <RefreshCw className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+            </Button>
+            <ThemeToggle />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              aria-label="Sair"
+              className="gap-1.5 px-2.5"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">{loggingOut ? "Saindo..." : "Sair"}</span>
-              <span className="sm:hidden">{loggingOut ? "..." : ""}</span>
             </Button>
           </div>
         </div>
       </header>
 
-      {/* Content */}
-      <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+        <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Seu Cofre</h1>
             <p className="text-sm text-muted-foreground">
-              {passwords.length} {passwords.length === 1 ? "credencial" : "credenciais"} armazenada{passwords.length === 1 ? "" : "s"}
+              {passwords.length} {passwords.length === 1 ? "credencial" : "credenciais"} armazenada
+              {passwords.length === 1 ? "" : "s"}
             </p>
           </div>
-          <Button onClick={handleCreate} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+          <Button onClick={handleCreate} className="w-full sm:w-auto">
             <Plus className="mr-1.5 h-4 w-4" />
             Nova credencial
           </Button>
@@ -175,9 +109,9 @@ export default function Dashboard() {
 
         {passwords.length > 0 && (
           <div className="relative mb-6">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Buscar por serviço ou usuário..."
+              placeholder="Buscar por serviço, usuário ou nota..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10"
@@ -185,38 +119,35 @@ export default function Dashboard() {
           </div>
         )}
 
-        {loadingPasswords ? (
+        {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <Loader2 className="mb-3 h-6 w-6 animate-spin text-muted-foreground" />
             <p className="text-sm text-muted-foreground">Carregando credenciais...</p>
           </div>
         ) : passwords.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-muted">
-              <KeyRound className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <h2 className="mb-2 text-lg font-semibold text-foreground">Nenhuma credencial</h2>
-            <p className="mb-6 max-w-sm text-sm text-muted-foreground">
-              Comece adicionando sua primeira credencial ao cofre. Suas senhas serão criptografadas e armazenadas com segurança.
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-14 px-4 text-center">
+            <h2 className="mb-1 text-base font-semibold text-foreground">Nenhuma credencial cadastrada</h2>
+            <p className="mb-5 text-sm text-muted-foreground">
+              Adicione sua primeira credencial para começar.
             </p>
-            <Button onClick={handleCreate} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            <Button onClick={handleCreate}>
               <Plus className="mr-1.5 h-4 w-4" />
               Adicionar credencial
             </Button>
           </div>
         ) : filteredPasswords.length === 0 ? (
           <div className="py-12 text-center">
-            <p className="text-muted-foreground">Nenhum resultado para "{search}"</p>
+            <p className="text-muted-foreground">Nenhum resultado para &ldquo;{search}&rdquo;</p>
           </div>
         ) : (
-          <div className="grid gap-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {filteredPasswords.map((pw) => (
               <PasswordCard
                 key={pw.id}
                 password={pw}
-                onReveal={handleRevealPassword}
+                onReveal={reveal}
                 onEdit={handleEdit}
-                onDelete={handleDelete}
+                onDelete={remove}
                 deleting={deletingId === pw.id}
               />
             ))}
@@ -228,7 +159,7 @@ export default function Dashboard() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         editing={editing}
-        onSubmit={handleSubmit}
+        onSubmit={save}
       />
     </div>
   );

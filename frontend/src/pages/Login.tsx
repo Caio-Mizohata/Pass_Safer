@@ -1,17 +1,23 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/useAuth";
+import { AuthLayout } from "@/components/AuthLayout";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield } from "lucide-react";
-import { PasswordInput } from "@/components/PasswordInput";
 import { useToast } from "@/hooks/use-toast";
-import { ApiError } from "@/lib/api";
+import { getErrorDescription, isRateLimitedError } from "@/lib/api";
+
+const LOGIN_ERROR_OVERRIDES: Partial<Record<number, string>> = {
+  401: "Credenciais inválidas.",
+  404: "Conta não encontrada.",
+};
+
+let cachedLoginEmail = "";
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(cachedLoginEmail);
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
@@ -23,29 +29,14 @@ export default function Login() {
     setIsLoading(true);
     try {
       await login({ email, password });
+      cachedLoginEmail = "";
       navigate("/dashboard");
     } catch (error) {
-      let description = "Erro inesperado";
-
-      if (error instanceof ApiError) {
-        if (error.status === 429) {
-          return;
-        }
-        if (error.status === 401) {
-          description = "Credenciais inválidas.";
-        } else if (error.status === 404) {
-          description = "Conta não encontrada.";
-        } else {
-          description = error.message;
-        }
-      } else if (error instanceof Error) {
-        description = error.message;
-      }
-
+      if (isRateLimitedError(error)) return;
       toast({
         variant: "destructive",
         title: "Erro ao entrar",
-        description,
+        description: getErrorDescription(error, LOGIN_ERROR_OVERRIDES),
       });
     } finally {
       setIsLoading(false);
@@ -53,61 +44,54 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="flex flex-col items-center gap-3">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary">
-            <Shield className="h-7 w-7 text-primary-foreground" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            Pass<span className="text-emerald-500">Safer</span>
-          </h1>
-          <p className="text-sm text-muted-foreground">Suas senhas, protegidas.</p>
-        </div>
-
-        <div className="rounded-lg p-6 bg-background/50 shadow-xl shadow-primary/30">
-          <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-xl">Entrar</CardTitle>
-              <CardDescription>Acesse sua conta para gerenciar suas senhas</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="seu@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    autoComplete="email"
-                  />
-                </div>
-                <PasswordInput
-                  id="password"
-                  label="Senha"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={setPassword}
-                  autoComplete="current-password"
-                />
-                <Button type="submit" className="w-full" disabled={isLoading}>
-                  {isLoading ? "Entrando..." : "Entrar"}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
-
-        <p className="text-center text-sm text-muted-foreground">
+    <AuthLayout
+      title="Entrar"
+      description="Acesse sua conta para gerenciar suas senhas"
+      footer={
+        <>
           Não tem conta?{" "}
           <Link to="/register" className="font-medium text-emerald-500 hover:text-emerald-400 transition-colors">
             Criar conta
           </Link>
-        </p>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="seu@email.com"
+            value={email}
+            onChange={(e) => {
+              cachedLoginEmail = e.target.value;
+              setEmail(e.target.value);
+            }}
+            required
+            autoComplete="email"
+          />
+        </div>
+        <PasswordInput
+          id="password"
+          label="Senha"
+          placeholder="••••••••"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+        />
+        <div className="flex justify-end">
+          <Link
+            to="/reset-password"
+            className="text-xs font-medium text-emerald-500 hover:text-emerald-400 transition-colors"
+          >
+            Esqueci minha senha
+          </Link>
+        </div>
+        <Button type="submit" className="w-full" disabled={isLoading}>
+          {isLoading ? "Entrando..." : "Entrar"}
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }
