@@ -1,18 +1,18 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Eye, EyeOff } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useToast } from "@/hooks/use-toast";
-import type { PasswordSummary, CreatePasswordRequest, UpdatePasswordRequest } from "@/types/api";
+import type { CreatePasswordRequest, PasswordSummary, UpdatePasswordRequest } from "@/types/api";
 
 interface PasswordFormDialogProps {
   open: boolean;
@@ -27,22 +27,13 @@ export default function PasswordFormDialog({ open, onOpenChange, editing, onSubm
   const [usernameAccount, setUsernameAccount] = useState("");
   const [password, setPassword] = useState("");
   const [notes, setNotes] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (editing) {
-      setServiceName(editing.serviceName);
-      setUsernameAccount(editing.usernameAccount ?? "");
-      setPassword("");
-      setNotes(editing.notes ?? "");
-    } else {
-      setServiceName("");
-      setUsernameAccount("");
-      setPassword("");
-      setNotes("");
-    }
-    setShowPassword(false);
+    setServiceName(editing?.serviceName ?? "");
+    setUsernameAccount(editing?.usernameAccount ?? "");
+    setPassword("");
+    setNotes(editing?.notes ?? "");
   }, [editing, open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -91,7 +82,6 @@ export default function PasswordFormDialog({ open, onOpenChange, editing, onSubm
 
       await onSubmit(data, editing?.id);
       setPassword("");
-      setShowPassword(false);
       onOpenChange(false);
     } finally {
       setIsLoading(false);
@@ -100,13 +90,14 @@ export default function PasswordFormDialog({ open, onOpenChange, editing, onSubm
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{editing ? "Editar credencial" : "Nova credencial"}</DialogTitle>
           <DialogDescription>
             {editing ? "Atualize os dados da credencial." : "Adicione uma nova senha ao seu cofre."}
           </DialogDescription>
         </DialogHeader>
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="serviceName">Serviço *</Label>
@@ -119,6 +110,7 @@ export default function PasswordFormDialog({ open, onOpenChange, editing, onSubm
               autoComplete="off"
             />
           </div>
+
           <div className="space-y-2">
             <Label htmlFor="usernameAccount">Usuário / Email da conta</Label>
             <Input
@@ -129,28 +121,17 @@ export default function PasswordFormDialog({ open, onOpenChange, editing, onSubm
               autoComplete="off"
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="formPassword">Senha *</Label>
-            <div className="relative">
-              <Input
-                id="formPassword"
-                type={showPassword ? "text" : "password"}
-                placeholder={editing ? "Deixe em branco para manter" : "••••••••"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required={!editing}
-                className="pr-10 [&::-ms-reveal]:hidden [&::-webkit-credentials-auto-fill-button]:hidden"
-                autoComplete={editing ? "off" : "new-password"}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
+
+          <PasswordInput
+            id="formPassword"
+            label={editing ? "Senha (opcional)" : "Senha *"}
+            placeholder={editing ? "Deixe em branco para manter" : "••••••••"}
+            value={password}
+            onChange={setPassword}
+            required={!editing}
+            autoComplete={editing ? "off" : "new-password"}
+          />
+
           <div className="space-y-2">
             <Label htmlFor="notes">Notas</Label>
             <Textarea
@@ -161,9 +142,10 @@ export default function PasswordFormDialog({ open, onOpenChange, editing, onSubm
               rows={3}
               maxLength={500}
             />
-            <p className="text-xs text-muted-foreground text-right">{notes.length}/500</p>
+            <p className="text-right text-xs text-muted-foreground">{notes.length}/500</p>
           </div>
-          <div className="flex gap-3 justify-end">
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
