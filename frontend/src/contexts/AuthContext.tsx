@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { authApi, clearAccessToken, ApiError, setAccessToken, setApiErrorHandlers } from "@/lib/api";
+import { authApi, setApiErrorHandlers } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { AuthContext } from "@/contexts/auth-context";
 import type { LoginRequest, RegisterRequest } from "@/types/api";
@@ -17,7 +17,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const clearAuthState = useCallback(() => {
-    clearAccessToken();
     setIsAuthenticated(false);
     setUserId(null);
     setUserEmail(null);
@@ -28,7 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setApiErrorHandlers({
       onUnauthorized: () => {
         clearAuthState();
-        if (location.pathname !== "/login" && location.pathname !== "/register") {
+        if (
+          location.pathname !== "/login" &&
+          location.pathname !== "/register" &&
+          location.pathname !== "/reset-password"
+        ) {
           navigate("/login", { replace: true });
         }
       },
@@ -49,49 +52,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    return () => {
-      setApiErrorHandlers(null);
-    };
+    return () => setApiErrorHandlers(null);
   }, [clearAuthState, location.pathname, navigate, toast]);
 
   useEffect(() => {
     let active = true;
 
-    const bootstrapSession = async () => {
-      try {
-        try {
-          await authApi.bootstrapCsrf();
-        } catch {
-          // If this fails, request() will retry bootstrap before unsafe methods.
-        }
-
-        const session = await authApi.checkSession();
+    Promise.allSettled([authApi.bootstrapCsrf(), authApi.me()])
+      .then(([, meResult]) => {
         if (!active) return;
-        setIsAuthenticated(session.authenticated);
-      } catch (error) {
-        if (!active) return;
-        clearAuthState();
-
-        if (!(error instanceof ApiError) || error.status !== 401) {
-          toast({
-            variant: "destructive",
-            title: "Falha ao validar sessão",
-            description: error instanceof Error ? error.message : "Erro inesperado",
-          });
+        if (meResult.status === "fulfilled") {
+          const user = meResult.value.user ?? meResult.value.usuario;
+          if (user?.id) {
+            setIsAuthenticated(true);
+            setUserId(user.id);
+            setUserEmail(user.email ?? null);
+            setUserName(user.username ?? null);
+          }
         }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-
-    bootstrapSession();
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     return () => {
       active = false;
     };
-  }, [clearAuthState, toast]);
+  }, []);
 
   useEffect(() => {
     if (!loading && isAuthenticated && (location.pathname === "/login" || location.pathname === "/register")) {
@@ -102,9 +89,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (data: LoginRequest) => {
     await authApi.bootstrapCsrf();
     const response = await authApi.login(data);
-    if (response.token) {
-      setAccessToken(response.token);
-    }
 
     const user = response.user ?? response.usuario;
     setIsAuthenticated(true);
@@ -123,11 +107,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } catch {
-      // Even if logout fails on backend, clear locally
+      // Mesmo se o backend falhar, limpa a sessão localmente.
     }
     clearAuthState();
     navigate("/login", { replace: true });
   }, [clearAuthState, navigate]);
+
+  useEffect(() => {
+    if (!window.passSaferDesktop?.onVaultLock) return;
+    return window.passSaferDesktop.onVaultLock(() => {
+      if (isAuthenticated) {
+        void logout();
+      } else {
+        clearAuthState();
+      }
+    });
+  }, [clearAuthState, isAuthenticated, logout]);
 
   return (
     <AuthContext.Provider

@@ -16,6 +16,9 @@ Authrouter.get('/api/v1/auth/health', (req, res) => {
 
 Authrouter.post('/api/v1/register', authLimiter, issueCsrfToken, AuthController.register);
 Authrouter.post('/api/v1/login', authLimiter, issueCsrfToken, AuthController.login);
+Authrouter.post('/api/v1/forgot-password', authLimiter, AuthController.forgotPassword);
+Authrouter.post('/api/v1/reset-password', authLimiter, AuthController.resetPassword);
+Authrouter.get('/api/v1/auth/me', authMiddleware, AuthController.me);
 Authrouter.post('/api/v1/logout', authMiddleware, AuthController.logout);
 
 export default Authrouter;

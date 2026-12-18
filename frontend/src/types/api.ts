@@ -1,9 +1,3 @@
-export interface ApiErrorResponse {
-  error?: boolean;
-  message: string;
-  code?: string;
-}
-
 export interface AuthUser {
   id?: string;
   email?: string;
@@ -34,15 +28,32 @@ export interface LoginResponse {
   user?: AuthUser;
 }
 
-export interface LogoutResponse {
-  error: boolean;
+export interface MessageResponse {
+  error?: boolean;
   message: string;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  code: string;
+  newPassword: string;
 }
 
 export interface CreatePasswordRequest {
   serviceName: string;
   password: string;
   usernameAccount?: string;
+  notes?: string;
+}
+
+export interface UpdatePasswordRequest {
+  serviceName?: string;
+  usernameAccount?: string;
+  password?: string;
   notes?: string;
 }
 
@@ -55,27 +66,6 @@ export interface PasswordSummary {
   updatedAt?: string;
 }
 
-export type PasswordCreatedResponse = PasswordSummary;
-
-export type PasswordListResponse = PasswordSummary;
-
-export interface PasswordDetailResponse extends PasswordSummary {
+export interface PasswordDetail extends PasswordSummary {
   password: string;
-}
-
-export interface UpdatePasswordRequest {
-  serviceName?: string;
-  usernameAccount?: string;
-  password?: string;
-  notes?: string;
-}
-
-export interface UpdatePasswordResponse {
-  error?: boolean;
-  message: string;
-}
-
-export interface DeletePasswordResponse {
-  error?: boolean;
-  message: string;
 }

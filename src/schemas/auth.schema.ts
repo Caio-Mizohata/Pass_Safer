@@ -30,3 +30,23 @@ export const LoginSchema = z.object({
         .min(1, "A senha é obrigatória")
         .max(100, "A senha não pode ter mais de 100 caracteres")
 }).strict();
+
+export const ForgotPasswordSchema = z.object({
+    email: z.string({ error: "O email é obrigatório" })
+        .trim()
+        .toLowerCase()
+        .pipe(z.email({ error: "Formato de email inválido" })),
+}).strict();
+
+export const ResetPasswordSchema = z.object({
+    email: z.string({ error: "O email é obrigatório" })
+        .trim()
+        .toLowerCase()
+        .pipe(z.email({ error: "Formato de email inválido" })),
+    code: z.string({ error: "O código é obrigatório" })
+        .trim()
+        .regex(/^\d{6}$/, "O código deve conter exatamente 6 dígitos"),
+    newPassword: z.string({ error: "A nova senha é obrigatória" })
+        .min(8, "A nova senha deve ter pelo menos 8 caracteres")
+        .max(100, "A nova senha não pode ter mais de 100 caracteres"),
+}).strict();

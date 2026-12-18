@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy, Eye, EyeOff, Loader2, Pencil, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Eye, EyeOff, Copy, Pencil, Trash2, Loader2 } from "lucide-react";
-import type { PasswordSummary } from "@/types/api";
 import { useToast } from "@/hooks/use-toast";
+import { getErrorDescription } from "@/lib/api";
+import type { PasswordSummary } from "@/types/api";
+
+const REVEAL_TIMEOUT_MS = 60_000;
+const CONFIRM_DELETE_TIMEOUT_MS = 4_000;
 
 interface PasswordCardProps {
   password: PasswordSummary;
@@ -14,45 +18,42 @@ interface PasswordCardProps {
 }
 
 export default function PasswordCard({ password, onReveal, onEdit, onDelete, deleting }: PasswordCardProps) {
-  const [showPassword, setShowPassword] = useState(false);
   const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
   const [revealLoading, setRevealLoading] = useState(false);
-  const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
 
-  const clearRevealState = useCallback(() => {
-    setShowPassword(false);
+  const clearTimers = useCallback(() => {
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (deleteTimerRef.current) {
+      clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = null;
+    }
+  }, []);
+
+  const hidePassword = useCallback(() => {
     setRevealedPassword(null);
-    if (hideTimeoutRef.current) {
-      clearTimeout(hideTimeoutRef.current);
-      hideTimeoutRef.current = null;
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
     }
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (hideTimeoutRef.current) {
-        clearTimeout(hideTimeoutRef.current);
-      }
-    };
-  }, []);
+  useEffect(() => clearTimers, [clearTimers]);
 
   useEffect(() => {
-    clearRevealState();
-  }, [clearRevealState, password.id]);
-
-  const copyToClipboard = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast({ title: `${label} copiado!` });
-    } catch {
-      toast({ variant: "destructive", title: "Erro ao copiar" });
-    }
-  };
+    hidePassword();
+    setConfirmingDelete(false);
+  }, [hidePassword, password.id]);
 
   const handleToggleReveal = async () => {
-    if (showPassword) {
-      clearRevealState();
+    if (revealedPassword !== null) {
+      hidePassword();
       return;
     }
 
@@ -60,19 +61,12 @@ export default function PasswordCard({ password, onReveal, onEdit, onDelete, del
     try {
       const value = await onReveal(password.id);
       setRevealedPassword(value);
-      setShowPassword(true);
-
-      if (hideTimeoutRef.current) {
-        clearTimeout(hideTimeoutRef.current);
-      }
-      hideTimeoutRef.current = setTimeout(() => {
-        clearRevealState();
-      }, 60000);
+      hideTimerRef.current = setTimeout(hidePassword, REVEAL_TIMEOUT_MS);
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Não foi possível revelar a senha",
-        description: error instanceof Error ? error.message : "Erro inesperado",
+        description: getErrorDescription(error),
       });
     } finally {
       setRevealLoading(false);
@@ -80,50 +74,82 @@ export default function PasswordCard({ password, onReveal, onEdit, onDelete, del
   };
 
   const handleCopyPassword = async () => {
-    if (!revealedPassword) {
+    if (revealedPassword === null) {
       toast({
         title: "Revele a senha primeiro",
         description: "Clique no ícone de olho para visualizar a senha antes de copiar.",
       });
       return;
     }
-    await copyToClipboard(revealedPassword, "Senha");
+
+    try {
+      if (window.passSaferDesktop?.copySecret) {
+        await window.passSaferDesktop.copySecret(revealedPassword, 30_000);
+        toast({ title: "Senha copiada! (limpa em 30s)" });
+        return;
+      }
+      await navigator.clipboard.writeText(revealedPassword);
+      toast({ title: "Senha copiada!" });
+    } catch {
+      toast({ variant: "destructive", title: "Erro ao copiar" });
+    }
   };
 
+  const handleDeleteClick = () => {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      deleteTimerRef.current = setTimeout(() => setConfirmingDelete(false), CONFIRM_DELETE_TIMEOUT_MS);
+      return;
+    }
+    setConfirmingDelete(false);
+    onDelete(password.id);
+  };
+
+  const isRevealed = revealedPassword !== null;
+
   return (
-    <Card className="border-border/50 bg-card/80 backdrop-blur-sm transition-all hover:border-emerald-500/30">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500 font-bold text-sm">
-                {password.serviceName.charAt(0).toUpperCase() || "?"}
-              </div>
-              <div className="min-w-0">
-                <h3 className="font-semibold text-foreground truncate">{password.serviceName}</h3>
-                {password.usernameAccount && (
-                  <p className="text-xs text-muted-foreground truncate">{password.usernameAccount}</p>
-                )}
-              </div>
+    <Card className="border-border bg-card shadow-none transition-colors hover:border-foreground/25">
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="min-w-0">
+              <h3 className="font-semibold text-foreground truncate">{password.serviceName}</h3>
+              {password.usernameAccount && (
+                <p className="text-xs text-muted-foreground truncate">{password.usernameAccount}</p>
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded bg-muted px-2 py-1 text-sm font-mono truncate">
-                {showPassword ? revealedPassword : "••••••••••••"}
+            <div className="flex items-center gap-1 min-w-0">
+              <code className="min-w-0 flex-1 rounded bg-muted px-2.5 py-1.5 text-sm font-mono truncate">
+                {isRevealed ? revealedPassword : "••••••••••••"}
               </code>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
                 onClick={handleToggleReveal}
                 disabled={revealLoading}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                aria-label={isRevealed ? "Ocultar senha" : "Revelar senha"}
               >
-                {revealLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-              <button
+                {revealLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isRevealed ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
                 onClick={handleCopyPassword}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                aria-label="Copiar senha"
               >
                 <Copy className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
 
             {password.notes && (
@@ -131,18 +157,38 @@ export default function PasswordCard({ password, onReveal, onEdit, onDelete, del
             )}
           </div>
 
-          <div className="flex flex-col gap-1">
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(password)}>
+          <div className="flex flex-col gap-1 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => onEdit(password)}
+              aria-label={`Editar ${password.serviceName}`}
+            >
               <Pencil className="h-3.5 w-3.5" />
             </Button>
             <Button
-              variant="ghost"
+              type="button"
+              variant={confirmingDelete ? "destructive" : "ghost"}
               size="icon"
-              className="h-8 w-8 text-destructive hover:text-destructive"
-              onClick={() => onDelete(password.id)}
+              className={confirmingDelete ? "h-8 w-8" : "h-8 w-8 text-destructive hover:text-destructive"}
+              onClick={handleDeleteClick}
               disabled={deleting}
+              aria-label={
+                confirmingDelete
+                  ? `Confirmar exclusão de ${password.serviceName}`
+                  : `Excluir ${password.serviceName}`
+              }
+              title={confirmingDelete ? "Clique novamente para confirmar" : "Excluir"}
             >
-              {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              {deleting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : confirmingDelete ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
             </Button>
           </div>
         </div>

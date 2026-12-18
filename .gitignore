@@ -1,4 +1,8 @@
+# Electron builds
+desktop/release/
+
 # Logs
+
 logs
 *.log
 npm-debug.log*

@@ -1,6 +1,7 @@
 import { Schema, model } from "mongoose";
 import argon2, { argon2id } from "argon2";
 import { PasswordEntry } from "./PasswordEntry.ts";
+import { PasswordResetToken } from "./PasswordResetToken.ts";
 import type { IUser } from "../interfaces/IUser.interface.ts";
 
 
@@ -21,6 +22,10 @@ const UserSchema = new Schema<IUser>({
         required: true, 
         minlength: 8 
     },
+    tokenVersion: {
+        type: Number,
+        default: 0,
+    },
 }, { timestamps: true });
 
 UserSchema.pre("save", async function () {
@@ -36,6 +41,7 @@ UserSchema.pre("save", async function () {
 
 UserSchema.pre("deleteOne", { document: true, query: false }, async function () {
     await PasswordEntry.deleteMany({ userId: this._id });
+    await PasswordResetToken.deleteMany({ userId: this._id });
 });
 
 UserSchema.methods.verifyPassword = async function (password: string): Promise<boolean> {

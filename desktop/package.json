@@ -1,0 +1,21 @@
+{
+  "name": "pass-safer-desktop",
+  "version": "1.0.0",
+  "description": "Versão desktop (Electron) do Pass_Safer",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "electron .",
+    "dev": "tsc && electron .",
+    "test": "tsc && node --test dist/security.test.js",
+    "build:all": "npm --prefix ../frontend run build && npm run build",
+    "dist:win": "npm run build:all && electron-builder --win"
+  },
+  "devDependencies": {
+    "@types/node": "^22.16.5",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.8.3"
+  }
+}
